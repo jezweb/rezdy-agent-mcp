@@ -38,13 +38,32 @@ class RezdyAgentServer {
     );
 
     this.setupToolHandlers();
-    
+    this.initializeFromEnvironment();
+
     // Error handling
     this.server.onerror = (error) => console.error('[MCP Error]', error);
     process.on('SIGINT', async () => {
       await this.server.close();
       process.exit(0);
     });
+  }
+
+  private initializeFromEnvironment() {
+    const apiKey = process.env.REZDY_API_KEY;
+    if (apiKey) {
+      try {
+        const config = RezdyAgentConfigSchema.parse({
+          apiKey,
+          environment: process.env.REZDY_ENVIRONMENT || 'production',
+          baseUrl: process.env.REZDY_BASE_URL,
+          stagingUrl: process.env.REZDY_STAGING_URL,
+        });
+        this.rezdyClient = new RezdyAgentClient(config);
+        console.error(`Rezdy Agent MCP auto-configured for ${config.environment} environment`);
+      } catch (error) {
+        console.error('Failed to auto-configure from environment:', error instanceof Error ? error.message : error);
+      }
+    }
   }
 
   private setupToolHandlers() {
@@ -405,6 +424,46 @@ class RezdyAgentServer {
             },
           },
           {
+            name: 'rezdy_agent_update_customer',
+            description: 'Update an existing customer profile',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerId: { type: 'string', description: 'Customer ID' },
+                firstName: { type: 'string', description: 'Customer first name' },
+                lastName: { type: 'string', description: 'Customer last name' },
+                email: { type: 'string', description: 'Customer email address' },
+                phone: { type: 'string', description: 'Customer phone number' },
+                dateOfBirth: { type: 'string', description: 'Date of birth (YYYY-MM-DD)' },
+                nationality: { type: 'string', description: 'Customer nationality' },
+                address: {
+                  type: 'object',
+                  properties: {
+                    street: { type: 'string' },
+                    city: { type: 'string' },
+                    state: { type: 'string' },
+                    postalCode: { type: 'string' },
+                    country: { type: 'string' },
+                  },
+                  description: 'Customer address',
+                },
+                notes: { type: 'string', description: 'Customer notes' },
+              },
+              required: ['customerId'],
+            },
+          },
+          {
+            name: 'rezdy_agent_delete_customer',
+            description: 'Delete a customer profile',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                customerId: { type: 'string', description: 'Customer ID' },
+              },
+              required: ['customerId'],
+            },
+          },
+          {
             name: 'rezdy_agent_get_categories',
             description: 'Get all marketplace product categories',
             inputSchema: {
@@ -463,6 +522,10 @@ class RezdyAgentServer {
             return await this.handleCreateCustomer(args);
           case 'rezdy_agent_get_customer':
             return await this.handleGetCustomer(args);
+          case 'rezdy_agent_update_customer':
+            return await this.handleUpdateCustomer(args);
+          case 'rezdy_agent_delete_customer':
+            return await this.handleDeleteCustomer(args);
           case 'rezdy_agent_get_categories':
             return await this.handleGetCategories(args);
           case 'rezdy_agent_get_locations':
@@ -696,7 +759,37 @@ class RezdyAgentServer {
     const client = this.ensureClient();
     const { customerId } = args;
     const response = await client.getCustomer(customerId);
-    
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(response, null, 2),
+        },
+      ],
+    };
+  }
+
+  private async handleUpdateCustomer(args: any) {
+    const client = this.ensureClient();
+    const { customerId, ...params } = args;
+    const response = await client.updateCustomer(customerId, params);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(response, null, 2),
+        },
+      ],
+    };
+  }
+
+  private async handleDeleteCustomer(args: any) {
+    const client = this.ensureClient();
+    const { customerId } = args;
+    const response = await client.deleteCustomer(customerId);
+
     return {
       content: [
         {
