@@ -46,29 +46,59 @@ export function validateQuantities(quantities: Array<{ optionId: number; value: 
 
 export function validateBookingDates(startDate: string, endDate?: string): string[] {
   const errors: string[] = [];
-  
-  if (!validateDateTime(startDate)) {
-    errors.push('Invalid start date format. Use ISO 8601 format (YYYY-MM-DDTHH:mm:ssZ)');
+
+  // Check if it's a date-only string (YYYY-MM-DD) or a full datetime
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(startDate);
+
+  if (isDateOnly) {
+    if (!validateDate(startDate)) {
+      errors.push('Invalid start date format. Use YYYY-MM-DD format');
+    }
+  } else {
+    if (!validateDateTime(startDate)) {
+      errors.push('Invalid start date format. Use ISO 8601 format (YYYY-MM-DDTHH:mm:ssZ)');
+    }
   }
 
-  if (endDate && !validateDateTime(endDate)) {
-    errors.push('Invalid end date format. Use ISO 8601 format (YYYY-MM-DDTHH:mm:ssZ)');
+  if (endDate) {
+    const isEndDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(endDate);
+    if (isEndDateOnly) {
+      if (!validateDate(endDate)) {
+        errors.push('Invalid end date format. Use YYYY-MM-DD format');
+      }
+    } else {
+      if (!validateDateTime(endDate)) {
+        errors.push('Invalid end date format. Use ISO 8601 format (YYYY-MM-DDTHH:mm:ssZ)');
+      }
+    }
   }
 
   if (startDate && endDate) {
     const start = new Date(startDate);
     const end = new Date(endDate);
-    
+
     if (start >= end) {
       errors.push('End date must be after start date');
     }
   }
 
-  // Check if start date is in the past
+  // For date-only strings, allow today (compare dates only)
+  // For datetime strings, allow times that haven't passed yet
   const start = new Date(startDate);
   const now = new Date();
-  if (start < now) {
-    errors.push('Start date cannot be in the past');
+
+  if (isDateOnly) {
+    // Compare dates only - allow today
+    const startDateOnly = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const todayDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (startDateOnly < todayDateOnly) {
+      errors.push('Start date cannot be in the past');
+    }
+  } else {
+    // For full datetimes, reject times that have already passed
+    if (start < now) {
+      errors.push('Start time cannot be in the past');
+    }
   }
 
   return errors;
